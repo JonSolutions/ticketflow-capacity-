@@ -1,0 +1,41 @@
+schema_version = "1.1"
+
+[task]
+name = "ticketflow/capacity-logic-defects"
+description = "TicketFlow is an event ticketing app whose capacity and revenue logic don't actually hold up. A ticket purchase that brings a tier's sales up to exactly its limit is rejected, because the comparison used should treat filling the tier exactly as valid, not as exceeding it. A ticket priced at $19.99 with 10% tax drops a cent because the cent conversion uses Math.floor instead of proper rounding, and floating-point representation can land just under the intended integer. A refunded ticket keeps counting toward the venue's total tickets sold instead of being excluded once it's refunded, deleting an event silently does nothing because the route compares a string ID against a numeric one, refunding a ticket through the UI doesn't refresh the sold counter until the page is manually reloaded even though the refund succeeds on the backend, rapidly double-clicking \"Buy Ticket\" purchases the same ticket twice, and the attendee list clips off with no way to reach the names below because its container hides overflow instead of scrolling."
+authors = [{ name = "Morgan Ellis" }]
+keywords = ["react", "express", "ticketing", "full-stack", "boundary-condition", "floating-point", "layout", "race-condition"]
+
+[metadata]
+category = "bug-fix"
+task_family = "full-stack-defect-bundle"
+source_repo = "ticketflow"
+base_commit = "c99f6e886c7e9b95227492dae6d7b7896edc7f68"
+fail_to_pass_count = 7
+pass_to_pass_count = 2
+skipped_meta_files = []
+
+[verifier]
+timeout_sec = 600.0
+user = "root"
+
+[verifier.env]
+
+[agent]
+timeout_sec = 1800.0
+user = "root"
+
+[solution]
+
+[solution.env]
+
+[environment]
+build_timeout_sec = 1200.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+gpu_types = []
+allow_internet = true
+
+[environment.env]

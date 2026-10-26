@@ -1,0 +1,100 @@
+diff --git a/backend/server.js b/backend/server.js
+index 6fec5a9..0f9ef3a 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -15,16 +15,19 @@ function findEvent(id) {
+   return events.find((e) => e.id === id) || null;
+ }
+ 
++/**
++ * Enrich an event with its gross revenue, active ticket count, and
++ * sold-out status, computed from its active (non-refunded) tickets.
++ */
+ function enrichEvent(ev) {
++  const active = ev.tickets.filter((t) => !t.refunded);
+   let revenue = 0;
+-  ev.tickets.forEach((t) => {
+-    if (!t.refunded) {
+-      revenue += Math.floor(t.price * 1.1 * 100) / 100;
+-    }
++  active.forEach((t) => {
++    revenue += Math.round(t.price * 1.1 * 100) / 100;
+   });
+-  const ticketsSold = ev.tickets.length;
++  const ticketsSold = active.length;
+   const isSoldOut = ticketsSold >= ev.capacity;
+-  return { ...ev, revenue: Math.round(revenue * 100) / 100, ticketsSold, isSoldOut, tickets: ev.tickets.filter((t) => !t.refunded) };
++  return { ...ev, revenue: Math.round(revenue * 100) / 100, ticketsSold, isSoldOut, tickets: active };
+ }
+ 
+ app.get('/api/health', (req, res) => {
+@@ -57,7 +60,7 @@ app.post('/api/events', (req, res) => {
+ });
+ 
+ app.delete('/api/events/:id', (req, res) => {
+-  const id = req.params.id;
++  const id = Number(req.params.id);
+   const index = events.findIndex((e) => e.id === id);
+   if (index === -1) {
+     return res.status(404).json({ error: `no event with id ${id}` });
+@@ -81,7 +84,10 @@ app.post('/api/events/:id/buy', (req, res) => {
+   if (activeTickets.length >= ev.capacity) {
+     return res.status(400).json({ error: 'this event is sold out' });
+   }
+-  if (activeTickets.length + 1 >= ev.tierLimit) {
++  // A purchase that brings the tier up to exactly its limit must succeed
++  // -- only a purchase that would exceed the tier limit should be
++  // rejected.
++  if (activeTickets.length + 1 > ev.tierLimit) {
+     return res.status(400).json({ error: 'this tier is at capacity' });
+   }
+ 
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index 877fbce..d7a78c0 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -43,7 +43,7 @@ body {
+ 
+ .attendee-list {
+   max-height: 100px;
+-  overflow: hidden;
++  overflow-y: auto;
+   background: #f7fafc;
+   border: 1px solid #e2e8f0;
+   border-radius: 6px;
+diff --git a/frontend/src/App.js b/frontend/src/App.js
+index a581690..8caefe0 100644
+--- a/frontend/src/App.js
++++ b/frontend/src/App.js
+@@ -1,11 +1,19 @@
+-import React, { useCallback, useEffect, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import * as api from './api';
+ import './App.css';
+ 
+ function EventCard({ ev, buyerValue, onBuyerChange, onDelete, onBuy, onRefund }) {
++  const isBuyingRef = useRef(false);
++
+   async function handleBuySubmit(e) {
+     e.preventDefault();
+-    await onBuy(ev.id);
++    if (isBuyingRef.current) return;
++    isBuyingRef.current = true;
++    try {
++      await onBuy(ev.id);
++    } finally {
++      isBuyingRef.current = false;
++    }
+   }
+ 
+   return (
+@@ -112,6 +120,9 @@ export default function App() {
+     setError('');
+     try {
+       await api.refundTicket(eventId, ticketId);
++      // Refunding changes both the sold count and the gross revenue, so
++      // the whole event list is refreshed after it.
++      await fetchEvents();
+     } catch (err) {
+       setError(err.message);
+     }
